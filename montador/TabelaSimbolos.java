@@ -7,6 +7,10 @@ public class TabelaSimbolos {
 
     private final HashMap<String, Integer> simbolos = new HashMap<>();
 
+    public java.util.Map<String, Integer> listar() {
+        return new java.util.TreeMap<>(simbolos);
+    }
+
     public int tamanho() {
         return simbolos.size();
     }

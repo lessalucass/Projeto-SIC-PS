@@ -25,6 +25,11 @@ import javax.swing.JList;
 import javax.swing.JPanel;
 import javax.swing.JScrollPane;
 import javax.swing.JTextArea;
+import javax.swing.JTabbedPane;
+import javax.swing.JSplitPane;
+import javax.swing.JTable;
+import javax.swing.table.DefaultTableModel;
+import java.awt.Color;
 import javax.swing.JTextField;
 import javax.swing.SwingUtilities;
 import javax.swing.UIManager;
@@ -54,7 +59,13 @@ public class InterfaceIntegrada extends JFrame {
     private DefaultListModel<String> modeloObjetos;
     private JList<String> listaObjetos;
     private JTextArea areaLog;
-    private JTextArea areaArquivo;
+    private JTextArea areaFonte;
+    private JTextArea areaMacros;
+    private JTextArea areaObjeto;
+    private JTextArea areaLigado;
+    private JTabbedPane abas;
+    private DefaultTableModel modeloSimbolos;
+
     private JTextArea areaRegistradores;
     private JTextArea areaMemoria;
     private JButton botaoPasso;
@@ -77,7 +88,8 @@ public class InterfaceIntegrada extends JFrame {
 
     public InterfaceIntegrada() {
         setTitle("Simulador SIC/XE - Macros, Montador, Ligador, Carregador e Máquina Virtual");
-        setSize(1300, 720);
+        setSize(1380, 800);
+        setMinimumSize(new Dimension(1000, 650));
         setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
         setLocationRelativeTo(null);
         setLayout(new BorderLayout(8, 8));
@@ -94,7 +106,8 @@ public class InterfaceIntegrada extends JFrame {
     //------------------------------ montagem da janela ------------------------------
 
     private JPanel criarTopo() {
-        campoArquivo = new JTextField(50);
+        campoArquivo = new JTextField(35);
+        campoArquivo.setEditable(false);
         JButton botaoProcurar = new JButton("Procurar...");
         botaoProcurar.addActionListener(e -> escolherArquivoFonte());
 
@@ -102,6 +115,9 @@ public class InterfaceIntegrada extends JFrame {
         linhaArquivo.add(new JLabel("Arquivo fonte (.asm):"));
         linhaArquivo.add(campoArquivo);
         linhaArquivo.add(botaoProcurar);
+        JButton demo = new JButton("Abrir demonstração");
+        demo.addActionListener(e -> selecionarFonte(new File("demo_integrado.asm").getAbsolutePath()));
+        linhaArquivo.add(demo);
 
         JButton botaoMacros = criarBotao("1. Processar Macros");
         botaoMacros.addActionListener(e -> processarMacros());
@@ -148,6 +164,7 @@ public class InterfaceIntegrada extends JFrame {
             int indice = listaObjetos.getSelectedIndex();
             if (indice >= 0) {
                 modeloObjetos.remove(indice);
+                invalidarLigacao();
             }
         });
 
@@ -165,16 +182,27 @@ public class InterfaceIntegrada extends JFrame {
 
     private JPanel criarPainelSaidas() {
         areaLog = criarArea();
-        areaArquivo = criarArea();
 
+
+        areaFonte = criarArea();
+        areaMacros = criarArea();
+        areaObjeto = criarArea();
+        areaLigado = criarArea();
+        modeloSimbolos = new DefaultTableModel(new String[]{"Símbolo", "Endereço (hex)", "Decimal"}, 0) {
+            @Override public boolean isCellEditable(int linha, int coluna) { return false; }
+        };
+        abas = new JTabbedPane();
+        abas.addTab("Fonte", new JScrollPane(areaFonte));
+        abas.addTab("Macros", new JScrollPane(areaMacros));
+        abas.addTab("Tabela de símbolos", new JScrollPane(new JTable(modeloSimbolos)));
+        abas.addTab("Objeto", new JScrollPane(areaObjeto));
+        abas.addTab("Ligado", new JScrollPane(areaLigado));
         JScrollPane rolagemLog = new JScrollPane(areaLog);
         rolagemLog.setBorder(BorderFactory.createTitledBorder("Log das etapas"));
-        JScrollPane rolagemArquivo = new JScrollPane(areaArquivo);
-        rolagemArquivo.setBorder(BorderFactory.createTitledBorder("Arquivo gerado pela última etapa"));
-
-        JPanel painel = new JPanel(new GridLayout(2, 1, 0, 8));
-        painel.add(rolagemLog);
-        painel.add(rolagemArquivo);
+        JSplitPane divisao = new JSplitPane(JSplitPane.VERTICAL_SPLIT, abas, rolagemLog);
+        divisao.setResizeWeight(0.68);
+        JPanel painel = new JPanel(new BorderLayout());
+        painel.add(divisao);
         return painel;
     }
 
@@ -206,7 +234,7 @@ public class InterfaceIntegrada extends JFrame {
 
         JPanel painel = new JPanel(new BorderLayout(0, 8));
         painel.setBorder(BorderFactory.createTitledBorder("5. Máquina Virtual"));
-        painel.setPreferredSize(new Dimension(500, 0));
+        painel.setPreferredSize(new Dimension(390, 0));
         painel.add(centro, BorderLayout.CENTER);
         painel.add(botoes, BorderLayout.SOUTH);
         return painel;
@@ -221,7 +249,9 @@ public class InterfaceIntegrada extends JFrame {
     private JTextArea criarArea() {
         JTextArea area = new JTextArea();
         area.setEditable(false);
-        area.setFont(new Font("Monospaced", Font.PLAIN, 12));
+        area.setFont(new Font("Monospaced", Font.PLAIN, 13));
+        area.setBackground(new Color(248, 250, 252));
+        area.setForeground(new Color(30, 41, 59));
         return area;
     }
 
@@ -235,6 +265,12 @@ public class InterfaceIntegrada extends JFrame {
             return;
         }
 
+        origemMacros = null;
+        areaObjeto.setText("");
+        modeloSimbolos.setRowCount(0);
+        modeloObjetos.removeElement(new File(ARQUIVO_OBJETO).getAbsolutePath());
+        areaMacros.setText("");
+        invalidarLigacao();
         //o processador de macros imprime o resultado no console, então captura a saída
         String saida = capturar(() -> ProcessadorMacros.processar(entrada, ARQUIVO_MACROS));
         escrever(saida);
@@ -261,6 +297,10 @@ public class InterfaceIntegrada extends JFrame {
             escrever("Montando direto do arquivo escolhido (macros não processadas).");
         }
 
+        invalidarLigacao();
+        areaObjeto.setText("");
+        modeloSimbolos.setRowCount(0);
+        modeloObjetos.removeElement(new File(ARQUIVO_OBJETO).getAbsolutePath());
         LeitorFonte leitor = new LeitorFonte();
         try {
             leitor.abrir(fonte);
@@ -270,10 +310,13 @@ public class InterfaceIntegrada extends JFrame {
             escrever("Passo 1: " + tabela.tamanho() + " símbolo(s), início em " + hex(limites[0])
                     + ", fim em " + hex(limites[1]) + ".");
 
+            modeloSimbolos.setRowCount(0);
+            tabela.listar().forEach((simbolo, valor) -> modeloSimbolos.addRow(new Object[]{simbolo, hex(valor), valor}));
             ModuloObjeto modulo = montador.Passo2.executar(leitor, tabela, limites[0]);
             escrever("Passo 2: código de máquina gerado, entrada em " + hex(modulo.getEnderecoInicial()) + ".");
 
             gravarObjeto(modulo, limites, nome);
+            escrever("Atenção: o montador gera H/T/E; referências absolutas relocáveis e externas ainda não geram registros M/D/R.");
 
             //deixa o objeto pronto para o ligador, com PROGADDR igual ao START
             String caminhoObjeto = new File(ARQUIVO_OBJETO).getAbsolutePath();
@@ -318,7 +361,7 @@ public class InterfaceIntegrada extends JFrame {
 
     private void ligar() {
         escrever("=== 3. Ligador ===");
-        resultado = null;
+        invalidarLigacao();
         try {
             List<String> arquivos = new ArrayList<>();
             for (int i = 0; i < modeloObjetos.size(); i++) {
@@ -457,9 +500,28 @@ public class InterfaceIntegrada extends JFrame {
         JFileChooser chooser = new JFileChooser(System.getProperty("user.dir"));
         chooser.setFileFilter(new FileNameExtensionFilter("Assembly (*.asm)", "asm"));
         if (chooser.showOpenDialog(this) == JFileChooser.APPROVE_OPTION) {
-            campoArquivo.setText(chooser.getSelectedFile().getAbsolutePath());
-            origemMacros = null;
+            selecionarFonte(chooser.getSelectedFile().getAbsolutePath());
         }
+    }
+
+    private void selecionarFonte(String caminho) {
+        limparTudo();
+        campoArquivo.setText(caminho);
+        try {
+            areaFonte.setText(Files.readString(Paths.get(caminho)));
+            areaFonte.setCaretPosition(0);
+            abas.setSelectedIndex(0);
+        } catch (IOException e) { mostrarErro(e); }
+    }
+
+    private void invalidarLigacao() {
+        resultado = null;
+        memoria = null;
+        regs = null;
+        executor = null;
+        areaLigado.setText("");
+        terminarExecucao();
+        atualizarMaquina();
     }
 
     private void adicionarObjeto() {
@@ -470,6 +532,7 @@ public class InterfaceIntegrada extends JFrame {
                 String caminho = arquivo.getAbsolutePath();
                 if (!modeloObjetos.contains(caminho)) {
                     modeloObjetos.addElement(caminho);
+                    invalidarLigacao();
                 }
             }
         }
@@ -477,7 +540,13 @@ public class InterfaceIntegrada extends JFrame {
 
     private void limparTudo() {
         areaLog.setText("");
-        areaArquivo.setText("");
+
+        areaFonte.setText("");
+        areaMacros.setText("");
+        areaObjeto.setText("");
+        areaLigado.setText("");
+        modeloSimbolos.setRowCount(0);
+        campoArquivo.setText("");
         modeloObjetos.clear();
         campoProgaddr.setText("0");
         origemMacros = null;
@@ -500,7 +569,7 @@ public class InterfaceIntegrada extends JFrame {
         int cc = regs.getCC();
 
         StringBuilder texto = new StringBuilder();
-        texto.append(" A  : ").append(regs.hex(Registradores.A)).append("\n");
+        texto.append(" A  : ").append(regs.hex(Registradores.A)).append(" (decimal: ").append(regs.get(Registradores.A)).append(")\n");
         texto.append(" X  : ").append(regs.hex(Registradores.X)).append("\n");
         texto.append(" L  : ").append(regs.hex(Registradores.L)).append("\n");
         texto.append(" B  : ").append(regs.hex(Registradores.B)).append("\n");
@@ -538,13 +607,13 @@ public class InterfaceIntegrada extends JFrame {
     private String capturar(Runnable tarefa) {
         PrintStream original = System.out;
         ByteArrayOutputStream buffer = new ByteArrayOutputStream();
-        System.setOut(new PrintStream(buffer, true));
+        System.setOut(new PrintStream(buffer, true, java.nio.charset.StandardCharsets.UTF_8));
         try {
             tarefa.run();
         } finally {
             System.setOut(original);
         }
-        return buffer.toString().trim();
+        return buffer.toString(java.nio.charset.StandardCharsets.UTF_8).trim();
     }
 
     private void escrever(String texto) {
@@ -561,8 +630,10 @@ public class InterfaceIntegrada extends JFrame {
 
     private void mostrarArquivo(String caminho) {
         try {
-            areaArquivo.setText(String.join("\n", Files.readAllLines(Paths.get(caminho))));
-            areaArquivo.setCaretPosition(0);
+            JTextArea destino = caminho.equals(ARQUIVO_MACROS) ? areaMacros : caminho.equals(ARQUIVO_OBJETO) ? areaObjeto : areaLigado;
+            destino.setText(String.join("\n", Files.readAllLines(Paths.get(caminho))));
+            destino.setCaretPosition(0);
+            abas.setSelectedIndex(caminho.equals(ARQUIVO_MACROS) ? 1 : caminho.equals(ARQUIVO_OBJETO) ? 3 : 4);
         } catch (IOException e) {
             escrever("Não foi possível ler o arquivo " + caminho);
         }

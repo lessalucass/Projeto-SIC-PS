@@ -17,6 +17,7 @@ public class TabelasMacro {
     public static final List<String> TABELA_PARAMETROS = new ArrayList<>();
 
     public static void inicializar(){
+        GeradorRotulos.reiniciar();
         TAB_NOME.clear();
         TAB_DEFINICAO.clear();
         TABELA_PARAMETROS.clear();

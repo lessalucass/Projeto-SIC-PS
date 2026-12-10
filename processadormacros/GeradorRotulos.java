@@ -12,10 +12,10 @@ public class GeradorRotulos {
     }
 
     /**
-     * Gera um prefixo único para cada expansão de macro (ex: $A0_, $A1_, ...).
+     * Gera um prefixo único para cada expansão de macro (ex: MACA0_, MACA1_, ...).
      */
     public static String gerarPrefixo() {
-        String prefixo = String.format("$A%X_", contador);
+        String prefixo = String.format("MACA%X_", contador);
         contador++;
         return prefixo;
     }
